@@ -1,0 +1,39 @@
+name: Build ZOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ZOS-final.zip"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ekstrak ZOS-final.zip
+        shell: powershell
+        run: |
+          if (Test-Path ZOS-final.zip) { Expand-Archive ZOS-final.zip -DestinationPath . -Force }
+          if (-not (Test-Path build.ps1)) { throw "build.ps1 tidak ditemukan" }
+
+      - name: Build
+        shell: powershell
+        run: ./build.ps1
+
+      - name: Terbitkan ke Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = ([xml](Get-Content playbook/zos.xml -Raw)).zos.version
+          $files = "dist/ZOS.exe", "dist/ZOS-$ver.apbx", "dist/ZOS-$ver-lengkap.zip"
+          gh release view "v$ver" *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$ver" $files --clobber }
+          else { gh release create "v$ver" $files --title "ZOS $ver" --notes "Untuk Windows 10 yang sudah aktif." }
+          if ($LASTEXITCODE -ne 0) { throw "Gagal menerbitkan release" }
